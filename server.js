@@ -221,6 +221,44 @@ app.get("/api/resultados", async (req, res) => {
   }
 });
 
+// REINICIAR VOTACIÓN (SOLO ADMINISTRADOR)
+app.post("/api/admin/reiniciar", async (req, res) => {
+  try {
+    const adminKey = process.env.ADMIN_RESET_KEY;
+
+    if (!adminKey || req.headers["x-admin-key"] !== adminKey) {
+      return res.status(403).json({
+        error: "No autorizado"
+      });
+    }
+
+    // Primero borrar los votos
+    const { error: errorVotos } = await supabase
+      .from("votos")
+      .delete()
+      .eq("evento_id", EVENTO_ID);
+
+    if (errorVotos) throw errorVotos;
+
+    // Después borrar las sesiones
+    const { error: errorSesiones } = await supabase
+      .from("sesiones")
+      .delete()
+      .eq("evento_id", EVENTO_ID);
+
+    if (errorSesiones) throw errorSesiones;
+
+    res.json({
+      mensaje: "Votación reiniciada correctamente"
+    });
+
+  } catch (error) {
+    console.error("Error al reiniciar:", error);
+    res.status(500).json({
+      error: "No se pudo reiniciar la votación"
+    });
+  }
+});
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Servidor en http://localhost:${PORT}`);

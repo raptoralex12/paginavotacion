@@ -936,7 +936,20 @@
 
     let yaVoto = false;
 
+    async function crearSesion() {
+  const response = await fetch(`${API}/session`, {
+    method: "POST"
+  });
 
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "No se pudo crear la sesión");
+  }
+
+  sessionId = data.sessionId;
+  localStorage.setItem(STORAGE_KEY, sessionId);
+}
 
     const track = document.getElementById("track");
 
@@ -951,32 +964,17 @@
 
 
     async function iniciar() {
-
-      try {
-
-        if (!sessionId) {
-
-          const response = await fetch(`${API}/session`, { method: "POST" });
-
-          const data = await response.json();
-
-          if (!response.ok) throw new Error(data.error || "No se pudo crear la sesión");
-
-          sessionId = data.sessionId;
-
-          localStorage.setItem(STORAGE_KEY, sessionId);
-
-        }
-
-        await cargarEvento();
-
-      } catch (error) {
-
-        status.textContent = "Error: " + error.message;
-
-      }
-
+  try {
+    if (!sessionId) {
+      await crearSesion();
     }
+
+    await cargarEvento();
+
+  } catch (error) {
+    status.textContent = "Error: " + error.message;
+  }
+}
 
 
 
@@ -1326,87 +1324,65 @@
 
 
 
-    async function votar() {
+    
+async function votar() {
+  document.getElementById("confirmModal").classList.remove("show");
+  voteButton.disabled = true;
+  status.textContent = "Registrando tu voto...";
 
-      document.getElementById("confirmModal").classList.remove("show");
+  try {
+    const enviarVoto = () => fetch(`${API}/votos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId,
+        candidateId: candidatoSeleccionado.id
+      })
+    });
 
-      voteButton.disabled = true;
+    let response = await enviarVoto();
 
-      status.textContent = "Registrando tu voto...";
+    // Si la sesión ya no existe, crear una nueva
+    if (response.status === 401) {
+      localStorage.removeItem(STORAGE_KEY);
+      await crearSesion();
 
-
-
-      try {
-
-        const response = await fetch(`${API}/votos`, {
-
-          method: "POST",
-
-          headers: { "Content-Type": "application/json" },
-
-          body: JSON.stringify({
-
-            sessionId,
-
-            candidateId: candidatoSeleccionado.id
-
-          })
-
-        });
-
-
-
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.error || "No se pudo registrar el voto");
-
-
-
-        yaVoto = true;
-
-        document.querySelectorAll(".inline-vote-area .vote-button").forEach(button => {
-
-          button.disabled = true;
-
-          button.textContent = "Ya votaste";
-
-        });
-
-
-
-        mostrarResultado(
-
-          "¡Voto registrado!",
-
-          "Tu voto se registró correctamente. Gracias por participar en los Invader Awards."
-
-        );
-
-
-
-        status.textContent = "Voto registrado correctamente.";
-
-      } catch (error) {
-
-        voteButton.disabled = false;
-
-        mostrarResultado("No se pudo votar", error.message);
-
-
-
-        try {
-
-          await cargarEvento();
-
-        } catch (e) {
-
-          status.textContent = e.message;
-
-        }
-
-      }
-
+      // Intentar votar nuevamente con la nueva sesión
+      response = await enviarVoto();
     }
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "No se pudo registrar el voto");
+    }
+
+    yaVoto = true;
+
+    document.querySelectorAll(".inline-vote-area .vote-button").forEach(button => {
+      button.disabled = true;
+      button.textContent = "Ya votaste";
+    });
+
+    mostrarResultado(
+      "¡Voto registrado!",
+      "Tu voto se registró correctamente. Gracias por participar en los Invader Awards."
+    );
+
+    status.textContent = "Voto registrado correctamente.";
+
+  } catch (error) {
+    voteButton.disabled = false;
+    mostrarResultado("No se pudo votar", error.message);
+
+    try {
+      await cargarEvento();
+    } catch (e) {
+      status.textContent = e.message;
+    }
+  }
+}
+
 
 
 
